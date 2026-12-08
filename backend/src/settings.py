@@ -17,3 +17,5 @@ if len(JWT_SECRET.encode("utf-8")) < 32:
 redis = Redis.from_url(os.environ["REDIS_URL"], socket_timeout=3, socket_connect_timeout=3)
 HEARTBEAT = Path("/tmp/worker-heartbeat")
 SEED_DEMO = os.environ.get("SEED_DEMO", "false").lower() == "true"
+# 已签发清单的落盘目录；同 run 重复导出复用同一文件，写入中断不会破坏旧版。
+EXPORT_DIR = Path(os.environ.get("EXPORT_DIR", "/tmp/yangfan-exports"))

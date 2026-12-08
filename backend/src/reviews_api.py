@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 
+from src.audit import record
 from src.business.profile import PROFILE
 from src.contracts import ReviewInput
-from src.exports import as_csv
+from src.exports import publish_export
 from src.reviews import decide, read_review
 from src.runs_api import require_run
 from src.security import identity, require_role
@@ -33,9 +35,16 @@ def review_plan(run_id: str, payload: ReviewInput, actor=Depends(require_role("r
 
 @router.get("/{run_id}/export")
 def export_plan(run_id: str, actor=Depends(identity)):
-    with engine.connect() as conn:
+    with engine.begin() as conn:
         run = require_run(conn, run_id, succeeded=True)
         review = read_review(conn, run_id)
-    if review is None or review["decision"] != "approved":
-        raise HTTPException(409, "Approval is required before handoff")
-    return as_csv(run["result"]["items"], f"{JWT_ISSUER}-{run_id[:8]}.csv")
+        if review is None or review["decision"] != "approved":
+            raise HTTPException(409, "Approval is required before handoff")
+        path, created = publish_export(run_id, run["result"]["items"])
+        if created:
+            record(conn, actor["email"], "plan_exported", run_id)
+    return FileResponse(
+        path, media_type="text/csv",
+        filename=f"{JWT_ISSUER}-{run_id[:8]}.csv",
+        headers={"Cache-Control": "no-store"},
+    )

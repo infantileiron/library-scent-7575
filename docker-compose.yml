@@ -4,6 +4,7 @@ x-app: &app
   REDIS_URL: redis://redis:6379/0
   JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
   JWT_ISSUER: "yangfan-49-library-scent"
+  EXPORT_DIR: /var/lib/yangfan/exports
 services:
   gateway:
     container_name: ${COMPOSE_PROJECT_NAME:-yangfan-49-library-scent}-gateway
@@ -27,6 +28,8 @@ services:
     environment:
       <<: *app
       SEED_DEMO: ${SEED_DEMO:-false}
+    volumes:
+      - export-data:/var/lib/yangfan/exports
     depends_on:
       db:
         condition: service_healthy
@@ -85,3 +88,4 @@ services:
 volumes:
   db-data:
   redis-data:
+  export-data:

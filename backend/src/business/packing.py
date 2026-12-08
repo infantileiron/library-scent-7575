@@ -1,33 +1,40 @@
 from collections import defaultdict
 
-import numpy as np
-
 
 def select(items, coordinates, slots):
-    by_accord = defaultdict(list)
-    index = {item["case_id"]: i for i, item in enumerate(items)}
-    for item in items:
-        if item["support"] == "受支持":
-            by_accord[item["accord"]].append(item)
-    if not by_accord:
+    """选出入盒瓶。
+
+    决策只依据香液本身相对同香型参考的偏离（reference_distance），
+    与二维地图的地标抽样、其他香型的参考瓶数量无关，因此补瓶与重跑后
+    瓶位保持确定：
+    1. 每个有受支持瓶的香型先取最贴近参考的代表瓶，按香型名与瓶号定序；
+    2. 仍有空闲瓶位时，在其余受支持瓶中按偏离就近、瓶号递补。
+    超出参考范围的偏样不会进入候选，始终退回盲评。
+    """
+    supported = [item for item in items if item["support"] == "受支持"]
+    if not supported:
         return []
 
-    def distance(a, b):
-        return float(np.linalg.norm(coordinates[index[a["case_id"]]] - coordinates[index[b["case_id"]]]))
+    def closeness(item):
+        distance = item["reference_distance"]
+        return (distance if distance is not None else float("inf"), item["case_id"])
 
-    representatives = [min(group, key=lambda item: (sum(distance(item, peer) for peer in group), item["case_id"]))
-                       for group in by_accord.values()]
-    first = min(representatives, key=lambda item: (item["reference_distance"], item["case_id"]))
-    selected = [first]
-    eligible = [item for group in by_accord.values() for item in group]
-    while len(selected) < min(slots, len(eligible)):
-        covered_accords = {item["accord"] for item in selected}
-        pool = [item for item in representatives if item["accord"] not in covered_accords]
-        if not pool:
-            pool = [item for item in eligible if item not in selected]
-        selected.append(min(pool, key=lambda item: (-min(distance(item, prior) for prior in selected),
-                                                       item["reference_distance"], item["case_id"])))
-    return selected
+    by_accord = defaultdict(list)
+    for item in supported:
+        by_accord[item["accord"]].append(item)
+
+    representatives = [min(group, key=closeness) for group in by_accord.values()]
+    representatives.sort(key=lambda item: (item["accord"], item["case_id"]))
+
+    chosen = []
+    for item in representatives[:slots]:
+        chosen.append(item)
+    if len(chosen) < min(slots, len(supported)):
+        chosen_ids = {item["case_id"] for item in chosen}
+        remaining = sorted((item for item in supported if item["case_id"] not in chosen_ids),
+                           key=closeness)
+        chosen.extend(remaining[:slots - len(chosen)])
+    return chosen[:slots]
 
 
 def issue(items, selected):
